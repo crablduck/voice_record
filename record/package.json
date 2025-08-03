@@ -1,0 +1,32 @@
+{
+  "name": "record-speech-to-text",
+  "version": "1.0.0",
+  "description": "离线录音实时转文本功能",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node index.js",
+    "build": "echo 'Build completed'"
+  },
+  "keywords": [
+    "speech-to-text",
+    "recording",
+    "offline",
+    "real-time"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "node-record-lpcm16": "^1.0.1",
+    "@google-cloud/speech": "^6.0.0",
+    "wav": "^1.0.2",
+    "fs-extra": "^11.1.1",
+    "express": "^4.18.2",
+    "cors": "^2.8.5",
+    "socket.io": "^4.7.2"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0"
+  }
+}

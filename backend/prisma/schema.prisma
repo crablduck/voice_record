@@ -1,0 +1,388 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// 用户模型
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  avatar    String?
+  password  String
+  role      String @default("USER")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // 关联关系
+  ownedProjects    Project[]       @relation("ProjectOwner")
+  projectMembers   ProjectMember[]
+  recordings       Recording[]
+  meetingMinutes   MeetingMinutes[]
+  requirements     Requirement[]
+  requirementChanges RequirementChange[]
+  comments         Comment[]
+  timelineEvents   TimelineEvent[]
+  milestones       Milestone[]
+
+  @@map("users")
+}
+
+// enum UserRole {
+//   ADMIN
+//   USER
+// }
+
+// 项目模型
+model Project {
+  id          String        @id @default(cuid())
+  name        String
+  description String?
+  status      String @default("ACTIVE")
+  color       String        @default("#3b82f6")
+  tags        String? // JSON string
+  settings    String?         // 项目设置，存储为JSON字符串
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  // 关联关系
+  owner         User            @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId       String
+  members       ProjectMember[]
+  recordings    Recording[]
+  meetingMinutes MeetingMinutes[]
+  requirements  Requirement[]
+  timelineEvents TimelineEvent[]
+  milestones    Milestone[]
+
+  @@map("projects")
+}
+
+// enum ProjectStatus {
+//   ACTIVE
+//   COMPLETED
+//   ARCHIVED
+//   PAUSED
+// }
+
+// 项目成员模型
+model ProjectMember {
+  id        String            @id @default(cuid())
+  role      String @default("MEMBER")
+  joinedAt  DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  // 关联关系
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String
+
+  @@unique([userId, projectId])
+  @@map("project_members")
+}
+
+// enum ProjectMemberRole {
+//   OWNER
+//   ADMIN
+//   MEMBER
+// }
+
+// 录音模型
+model Recording {
+  id          String          @id @default(cuid())
+  title       String
+  fileName    String          // 原始文件名
+  filePath    String          // 服务器存储路径
+  fileUrl     String?         // 访问URL
+  fileSize    BigInt          // 文件大小（字节）
+  duration    Int?            // 录音时长（秒）
+  format      String          // 文件格式
+  quality     String?         // 音质信息
+  status      String @default("UPLOADING")
+  tags        String? // JSON string
+  meetingType String?
+  metadata    String?           // 额外元数据，JSON字符串
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  // 关联关系
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId       String
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId    String
+  meetingMinutes MeetingMinutes[]
+  transcription Transcription?
+
+  @@map("recordings")
+}
+
+// enum RecordingStatus {
+//   UPLOADING
+//   PROCESSING
+//   COMPLETED
+//   FAILED
+//   DELETED
+// }
+
+// 转录模型
+model Transcription {
+  id        String   @id @default(cuid())
+  text      String   // 完整转录文本
+  language  String?  // 识别的语言
+  segments  String?    // 分段信息，包含时间戳，JSON字符串
+  confidence Float?  // 置信度
+  status    String @default("PROCESSING")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // 关联关系
+  recording   Recording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+  recordingId String    @unique
+
+  @@map("transcriptions")
+}
+
+// enum TranscriptionStatus {
+//   PROCESSING
+//   COMPLETED
+//   FAILED
+// }
+
+// 会议纪要模型
+model MeetingMinutes {
+  id                  String   @id @default(cuid())
+  title               String
+  summary             String?  // 会议摘要
+  content             String   // 纪要内容（Markdown格式）
+  aiGeneratedContent  String?  // AI原始生成内容
+  actionItems         String? // 行动项，JSON字符串
+  keyDecisions        String? // 关键决策，JSON字符串
+  participants        String? // 参会人员，JSON字符串
+  meetingDate         DateTime?
+  status              String @default("DRAFT")
+  version             Int       @default(1)
+  isPublished         Boolean   @default(false)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  // 关联关系
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String
+  recording   Recording?  @relation(fields: [recordingId], references: [id], onDelete: SetNull)
+  recordingId String?
+  versions    MinutesVersion[]
+  comments    Comment[]
+
+  @@map("meeting_minutes")
+}
+
+// enum MinutesStatus {
+//   DRAFT
+//   REVIEW
+//   APPROVED
+//   PUBLISHED
+// }
+
+// 纪要版本模型
+model MinutesVersion {
+  id        String   @id @default(cuid())
+  version   Int
+  content   String   // 该版本的内容
+  changes   String?  // 变更说明
+  createdAt DateTime @default(now())
+
+  // 关联关系
+  meetingMinutes   MeetingMinutes @relation(fields: [meetingMinutesId], references: [id], onDelete: Cascade)
+  meetingMinutesId String
+
+  @@unique([meetingMinutesId, version])
+  @@map("minutes_versions")
+}
+
+// 需求模型
+model Requirement {
+  id          String            @id @default(cuid())
+  title       String
+  description String
+  priority    String @default("MEDIUM")
+  status      String @default("DRAFT")
+  category    String?
+  tags        String? // JSON string
+  estimatedHours Int?
+  actualHours    Int?
+  dueDate     DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  // 关联关系
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  project   Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String
+  changes   RequirementChange[]
+  comments  Comment[]
+
+  @@map("requirements")
+}
+
+// enum RequirementPriority {
+//   LOW
+//   MEDIUM
+//   HIGH
+//   URGENT
+// }
+
+// enum RequirementStatus {
+//   DRAFT
+//   PENDING
+//   IN_PROGRESS
+//   TESTING
+//   COMPLETED
+//   CANCELLED
+// }
+
+// 需求变更模型
+model RequirementChange {
+  id          String   @id @default(cuid())
+  changeType  String
+  field       String   // 变更的字段
+  oldValue    String?  // 原值
+  newValue    String?  // 新值
+  reason      String?  // 变更原因
+  impact      String?  // 影响评估
+  createdAt   DateTime @default(now())
+
+  // 关联关系
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId        String
+  requirement   Requirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  requirementId String
+
+  @@map("requirement_changes")
+}
+
+// enum ChangeType {
+//   CREATE
+//   UPDATE
+//   DELETE
+//   STATUS_CHANGE
+// }
+
+// 评论模型
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  position  Int?     // 在文档中的位置
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // 关联关系
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId           String
+  meetingMinutes   MeetingMinutes? @relation(fields: [meetingMinutesId], references: [id], onDelete: Cascade)
+  meetingMinutesId String?
+  requirement      Requirement?    @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  requirementId    String?
+
+  @@map("comments")
+}
+
+// 时间线事件模型
+model TimelineEvent {
+  id          String            @id @default(cuid())
+  title       String
+  description String?
+  eventType   String
+  eventDate   DateTime
+  metadata    String?             // 事件相关的额外数据，JSON字符串
+  createdAt   DateTime          @default(now())
+
+  // 关联关系
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String
+
+  @@map("timeline_events")
+}
+
+// enum TimelineEventType {
+//   MEETING
+//   REQUIREMENT_CHANGE
+//   MILESTONE
+//   DECISION
+//   RELEASE
+//   OTHER
+// }
+
+// 里程碑模型
+model Milestone {
+  id          String          @id @default(cuid())
+  title       String
+  description String?
+  targetDate  DateTime
+  completedAt DateTime?
+  status      String @default("PENDING")
+  progress    Int             @default(0) // 进度百分比
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  // 关联关系
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String
+
+  @@map("milestones")
+}
+
+// enum MilestoneStatus {
+//   PENDING
+//   IN_PROGRESS
+//   COMPLETED
+//   DELAYED
+//   CANCELLED
+// }
+
+// 系统配置模型
+model SystemConfig {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  category  String?
+  description String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("system_configs")
+}
+
+// 审计日志模型
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String   // 操作类型
+  resource  String   // 资源类型
+  resourceId String? // 资源ID
+  oldData   String?    // 操作前数据，JSON字符串
+  newData   String?    // 操作后数据，JSON字符串
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  // 关联关系
+  userId String?
+
+  @@map("audit_logs")
+}

@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>录音实时转文本 - 离线版</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            padding: 40px;
+            max-width: 800px;
+            width: 100%;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            color: #333;
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            color: #666;
+            font-size: 1.1em;
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 15px 30px;
+            border: none;
+            border-radius: 50px;
+            font-size: 1.1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            min-width: 120px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn-danger {
+            background: linear-gradient(45deg, #ff6b6b, #ee5a52);
+            color: white;
+        }
+
+        .btn-danger:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(255, 107, 107, 0.3);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .status {
+            text-align: center;
+            margin-bottom: 20px;
+            padding: 15px;
+            border-radius: 10px;
+            font-weight: 600;
+        }
+
+        .status.recording {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .status.stopped {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .status.idle {
+            background: #e2e3e5;
+            color: #383d41;
+            border: 1px solid #d6d8db;
+        }
+
+        .transcript-container {
+            background: #f8f9fa;
+            border: 2px solid #e9ecef;
+            border-radius: 15px;
+            padding: 25px;
+            min-height: 200px;
+            margin-bottom: 20px;
+        }
+
+        .transcript-title {
+            font-size: 1.2em;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .transcript-content {
+            font-size: 1.1em;
+            line-height: 1.6;
+            color: #555;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        .transcript-content.empty {
+            color: #999;
+            font-style: italic;
+        }
+
+        .recording-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            background: #ff4757;
+            border-radius: 50%;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+                opacity: 1;
+            }
+            50% {
+                transform: scale(1.2);
+                opacity: 0.7;
+            }
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        .settings {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        .settings h3 {
+            margin-bottom: 15px;
+            color: #333;
+        }
+
+        .setting-group {
+            margin-bottom: 15px;
+        }
+
+        .setting-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            color: #555;
+        }
+
+        .setting-group select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 1em;
+        }
+
+        .error-message {
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+            font-weight: 600;
+        }
+
+        .error-message.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .error-message.warning {
+            background: #fff3cd;
+            color: #856404;
+            border: 1px solid #ffeaa7;
+        }
+
+        .error-message.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+
+        .connection-status {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 10px 15px;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 0.9em;
+            z-index: 1000;
+        }
+
+        .connection-status.connected {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .connection-status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .connection-status.offline {
+            background: #fff3cd;
+            color: #856404;
+            border: 1px solid #ffeaa7;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                padding: 20px;
+            }
+
+            .header h1 {
+                font-size: 2em;
+            }
+
+            .controls {
+                flex-direction: column;
+                align-items: center;
+            }
+
+            .btn {
+                width: 100%;
+                max-width: 200px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎙️ 录音转文本</h1>
+            <p>基于Web Speech API的离线实时语音识别</p>
+        </div>
+
+        <div class="settings">
+            <h3>⚙️ 设置</h3>
+            <div class="setting-group">
+                <label for="languageSelect">识别语言:</label>
+                <select id="languageSelect">
+                    <option value="zh-CN">中文 (普通话)</option>
+                    <option value="en-US">English (US)</option>
+                    <option value="ja-JP">日本語</option>
+                    <option value="ko-KR">한국어</option>
+                </select>
+            </div>
+            <div class="setting-group">
+                <label for="continuousMode">连续识别:</label>
+                <select id="continuousMode">
+                    <option value="true">开启</option>
+                    <option value="false">关闭</option>
+                </select>
+            </div>
+        </div>
+
+        <div id="errorMessage" class="error-message" style="display: none;"></div>
+
+        <div id="status" class="status idle">
+            📱 准备就绪 - 点击开始录音
+        </div>
+
+        <div class="controls">
+            <button id="startBtn" class="btn btn-primary">🎙️ 开始录音</button>
+            <button id="stopBtn" class="btn btn-danger" disabled>⏹️ 停止录音</button>
+            <button id="clearBtn" class="btn btn-primary">🗑️ 清空文本</button>
+        </div>
+
+        <div class="transcript-container">
+            <div class="transcript-title">
+                📝 实时转录结果
+                <span id="recordingIndicator" class="recording-indicator" style="display: none;"></span>
+            </div>
+            <div id="transcript" class="transcript-content empty">
+                等待开始录音...
+            </div>
+        </div>
+    </div>
+
+    <div id="connectionStatus" class="connection-status disconnected">
+        🔴 未连接
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        class SpeechToTextApp {
+            constructor() {
+                this.recognition = null;
+                this.socket = null;
+                this.isRecording = false;
+                this.sessionId = null;
+                this.finalTranscript = '';
+                this.interimTranscript = '';
+                this.isOnlineMode = true;
+                this.networkStatus = navigator.onLine;
+                this.offlineRecorder = null;
+                this.audioChunks = [];
+                
+                this.initElements();
+                this.initNetworkDetection();
+                this.initSpeechRecognition();
+                this.initSocketConnection();
+                this.bindEvents();
+            }
+
+            initElements() {
+                this.startBtn = document.getElementById('startBtn');
+                this.stopBtn = document.getElementById('stopBtn');
+                this.clearBtn = document.getElementById('clearBtn');
+                this.status = document.getElementById('status');
+                this.transcript = document.getElementById('transcript');
+                this.errorMessage = document.getElementById('errorMessage');
+                this.languageSelect = document.getElementById('languageSelect');
+                this.continuousMode = document.getElementById('continuousMode');
+                this.recordingIndicator = document.getElementById('recordingIndicator');
+                this.connectionStatus = document.getElementById('connectionStatus');
+            }
+
+            initNetworkDetection() {
+                // 监听网络状态变化
+                window.addEventListener('online', () => {
+                    this.networkStatus = true;
+                    this.updateNetworkStatus();
+                    console.log('网络已连接');
+                });
+
+                window.addEventListener('offline', () => {
+                    this.networkStatus = false;
+                    this.updateNetworkStatus();
+                    console.log('网络已断开');
+                });
+
+                this.updateNetworkStatus();
+            }
+
+            updateNetworkStatus() {
+                const statusElement = this.connectionStatus;
+                if (this.networkStatus) {
+                    statusElement.textContent = '🟢 在线模式';
+                    statusElement.className = 'connection-status connected';
+                    this.isOnlineMode = true;
+                } else {
+                    statusElement.textContent = '🟡 离线模式';
+                    statusElement.className = 'connection-status offline';
+                    this.isOnlineMode = false;
+                }
+            }
+
+            initSpeechRecognition() {
+                // 检查浏览器支持
+                if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+                    this.showError('您的浏览器不支持语音识别功能。请使用Chrome、Edge或Safari浏览器。');
+                    return;
+                }
+
+                // 初始化在线语音识别
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                this.recognition = new SpeechRecognition();
+                
+                this.recognition.continuous = true;
+                this.recognition.interimResults = true;
+                this.recognition.lang = this.languageSelect.value;
+
+                // 初始化离线录音功能
+                this.initOfflineRecording();
+                
+                // 设置语音识别事件处理器
+                this.setupSpeechRecognitionEvents();
+            }
+
+            async initOfflineRecording() {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    this.mediaStream = stream;
+                    console.log('麦克风权限已获取，离线模式可用');
+                } catch (error) {
+                    console.warn('无法获取麦克风权限，离线模式不可用:', error);
+                }
+            }
+
+            setupSpeechRecognitionEvents() {
+                this.recognition.onstart = () => {
+                    console.log('语音识别已启动');
+                    this.updateStatus('recording', '🎙️ 正在录音中... 请开始说话');
+                    this.recordingIndicator.style.display = 'inline-block';
+                };
+
+                this.recognition.onresult = (event) => {
+                    let interimTranscript = '';
+                    let finalTranscript = '';
+
+                    for (let i = event.resultIndex; i < event.results.length; i++) {
+                        const transcript = event.results[i][0].transcript;
+                        if (event.results[i].isFinal) {
+                            finalTranscript += transcript + ' ';
+                        } else {
+                            interimTranscript += transcript;
+                        }
+                    }
+
+                    if (finalTranscript) {
+                        this.finalTranscript += finalTranscript;
+                        this.updateTranscript();
+                        
+                        // 发送到服务器
+                        if (this.socket && this.socket.connected) {
+                            this.socket.emit('audio-data', {
+                                sessionId: this.sessionId,
+                                transcript: finalTranscript.trim(),
+                                isOffline: false
+                            });
+                        }
+                    }
+
+                    this.interimTranscript = interimTranscript;
+                    this.updateTranscript();
+                };
+
+                this.recognition.onerror = (event) => {
+                    console.error('语音识别错误:', event.error);
+                    let errorMsg = '语音识别出错: ';
+                    
+                    switch (event.error) {
+                        case 'no-speech':
+                            errorMsg += '没有检测到语音，请重试';
+                            break;
+                        case 'audio-capture':
+                            errorMsg += '无法访问麦克风，请检查权限设置';
+                            break;
+                        case 'not-allowed':
+                            errorMsg += '麦克风权限被拒绝，请允许访问麦克风';
+                            break;
+                        case 'network':
+                            console.log('检测到网络错误，尝试切换到离线模式');
+                            this.switchToOfflineMode();
+                            return; // 不显示错误，直接切换模式
+                        default:
+                            errorMsg += event.error;
+                    }
+                    
+                    this.showError(errorMsg);
+                    this.stopRecording();
+                };
+
+                this.recognition.onend = () => {
+                    console.log('语音识别已结束');
+                    this.recordingIndicator.style.display = 'none';
+                    
+                    if (this.isRecording) {
+                        // 如果还在录音状态，重新启动识别（连续模式）
+                        setTimeout(() => {
+                            if (this.isRecording) {
+                                this.recognition.start();
+                            }
+                        }, 100);
+                    }
+                };
+            }
+
+            initSocketConnection() {
+                this.socket = io();
+
+                this.socket.on('connect', () => {
+                    console.log('Socket连接成功');
+                    this.connectionStatus.textContent = '🟢 已连接';
+                    this.connectionStatus.className = 'connection-status connected';
+                });
+
+                this.socket.on('disconnect', () => {
+                    console.log('Socket连接断开');
+                    this.connectionStatus.textContent = '🔴 未连接';
+                    this.connectionStatus.className = 'connection-status disconnected';
+                });
+
+                this.socket.on('recording-started', (data) => {
+                    console.log('录音会话已启动:', data.sessionId);
+                });
+
+                this.socket.on('transcript-update', (data) => {
+                    console.log('收到转录更新:', data.transcript);
+                });
+
+                this.socket.on('recording-stopped', (data) => {
+                    console.log('录音会话已结束:', data);
+                });
+
+                this.socket.on('error', (error) => {
+                    console.error('Socket错误:', error);
+                    this.showError('服务器错误: ' + error.message);
+                });
+            }
+
+            bindEvents() {
+                this.startBtn.addEventListener('click', () => this.startRecording());
+                this.stopBtn.addEventListener('click', () => this.stopRecording());
+                this.clearBtn.addEventListener('click', () => this.clearTranscript());
+                
+                this.languageSelect.addEventListener('change', () => {
+                    if (this.recognition) {
+                        this.recognition.lang = this.languageSelect.value;
+                    }
+                });
+
+                this.continuousMode.addEventListener('change', () => {
+                    if (this.recognition) {
+                        this.recognition.continuous = this.continuousMode.value === 'true';
+                    }
+                });
+            }
+
+            switchToOfflineMode() {
+                this.isOnlineMode = false;
+                this.networkStatus = false;
+                this.updateNetworkStatus();
+                this.showError('网络不可用，已切换到离线模式。离线模式将录制音频并提供模拟转录。', 'warning');
+                
+                // 重新开始录音（离线模式）
+                if (this.isRecording) {
+                    setTimeout(() => {
+                        this.startOfflineRecording();
+                    }, 1000);
+                }
+            }
+
+            startRecording() {
+                this.hideError();
+                this.isRecording = true;
+                this.sessionId = 'session_' + Date.now();
+                
+                // 通知服务器开始录音
+                if (this.socket && this.socket.connected) {
+                    this.socket.emit('start-recording', { sessionId: this.sessionId });
+                }
+
+                if (this.isOnlineMode && this.recognition) {
+                    // 在线模式：使用Web Speech API
+                    try {
+                        this.recognition.start();
+                        this.startBtn.disabled = true;
+                        this.stopBtn.disabled = false;
+                    } catch (error) {
+                        console.error('启动语音识别失败:', error);
+                        this.showError('启动语音识别失败，尝试离线模式');
+                        this.switchToOfflineMode();
+                    }
+                } else {
+                    // 离线模式：使用录音功能
+                    this.startOfflineRecording();
+                }
+            }
+
+            startOfflineRecording() {
+                if (!this.mediaStream) {
+                    this.showError('离线模式不可用：无法访问麦克风');
+                    return;
+                }
+
+                try {
+                    this.audioChunks = [];
+                    this.offlineRecorder = new MediaRecorder(this.mediaStream);
+                    
+                    this.offlineRecorder.ondataavailable = (event) => {
+                        if (event.data.size > 0) {
+                            this.audioChunks.push(event.data);
+                        }
+                    };
+
+                    this.offlineRecorder.onstop = () => {
+                        const audioBlob = new Blob(this.audioChunks, { type: 'audio/wav' });
+                        this.processOfflineAudio(audioBlob);
+                    };
+
+                    this.offlineRecorder.start(1000); // 每秒收集一次数据
+                    this.updateStatus('recording', '🎙️ 离线录音中... (模拟转录)');
+                    this.recordingIndicator.style.display = 'inline-block';
+                    this.startBtn.disabled = true;
+                    this.stopBtn.disabled = false;
+
+                    // 模拟实时转录
+                    this.startMockTranscription();
+                } catch (error) {
+                    console.error('启动离线录音失败:', error);
+                    this.showError('启动离线录音失败: ' + error.message);
+                    this.isRecording = false;
+                }
+            }
+
+            startMockTranscription() {
+                // 模拟实时转录，每2-4秒添加一些文本
+                this.mockTranscriptionInterval = setInterval(() => {
+                    if (!this.isRecording) {
+                        clearInterval(this.mockTranscriptionInterval);
+                        return;
+                    }
+
+                    const mockPhrases = [
+                        '正在录音中',
+                        '检测到语音',
+                        '处理音频数据',
+                        '分析语音内容',
+                        '转换为文本'
+                    ];
+                    
+                    const randomPhrase = mockPhrases[Math.floor(Math.random() * mockPhrases.length)];
+                    this.finalTranscript += `[${new Date().toLocaleTimeString()}] ${randomPhrase}... `;
+                    this.updateTranscript();
+                }, 2000 + Math.random() * 2000);
+            }
+
+            processOfflineAudio(audioBlob) {
+                // 在实际应用中，这里可以发送音频到本地语音识别服务
+                console.log('离线音频处理完成，大小:', audioBlob.size, 'bytes');
+                
+                // 发送到服务器保存
+                if (this.socket && this.socket.connected) {
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                        this.socket.emit('audio-data', {
+                            sessionId: this.sessionId,
+                            audioData: reader.result,
+                            isOffline: true
+                        });
+                    };
+                    reader.readAsDataURL(audioBlob);
+                }
+            }
+
+            stopRecording() {
+                this.isRecording = false;
+                
+                // 停止在线识别
+                if (this.recognition && this.isOnlineMode) {
+                    this.recognition.stop();
+                }
+
+                // 停止离线录音
+                if (this.offlineRecorder && this.offlineRecorder.state === 'recording') {
+                    this.offlineRecorder.stop();
+                }
+
+                // 停止模拟转录
+                if (this.mockTranscriptionInterval) {
+                    clearInterval(this.mockTranscriptionInterval);
+                }
+
+                // 通知服务器停止录音
+                if (this.socket && this.socket.connected && this.sessionId) {
+                    this.socket.emit('stop-recording', { sessionId: this.sessionId });
+                }
+
+                this.updateStatus('stopped', '⏹️ 录音已停止');
+                this.startBtn.disabled = false;
+                this.stopBtn.disabled = true;
+                this.recordingIndicator.style.display = 'none';
+            }
+
+            clearTranscript() {
+                this.finalTranscript = '';
+                this.interimTranscript = '';
+                this.updateTranscript();
+                this.hideError();
+            }
+
+            updateTranscript() {
+                const fullTranscript = this.finalTranscript + this.interimTranscript;
+                
+                if (fullTranscript.trim()) {
+                    this.transcript.textContent = fullTranscript;
+                    this.transcript.className = 'transcript-content';
+                } else {
+                    this.transcript.textContent = this.isRecording ? '正在监听...' : '等待开始录音...';
+                    this.transcript.className = 'transcript-content empty';
+                }
+            }
+
+            updateStatus(type, message) {
+                this.status.textContent = message;
+                this.status.className = `status ${type}`;
+            }
+
+            showError(message, type = 'error') {
+                this.errorMessage.textContent = message;
+                this.errorMessage.className = `error-message ${type}`;
+                this.errorMessage.style.display = 'block';
+            }
+
+            hideError() {
+                this.errorMessage.style.display = 'none';
+            }
+        }
+
+        // 初始化应用
+        document.addEventListener('DOMContentLoaded', () => {
+            new SpeechToTextApp();
+        });
+    </script>
+</body>
+</html>
